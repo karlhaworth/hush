@@ -5,6 +5,11 @@ public enum TeamsProtocol {
     public struct MeetingState: Decodable, Equatable, Sendable {
         public var isMuted: Bool?
         public var isInMeeting: Bool?
+
+        public init(isMuted: Bool?, isInMeeting: Bool?) {
+            self.isMuted = isMuted
+            self.isInMeeting = isInMeeting
+        }
     }
 
     public struct MeetingUpdate: Decodable, Equatable, Sendable {
