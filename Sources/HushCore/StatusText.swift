@@ -6,7 +6,6 @@ public enum StatusText {
         case (.muted, _): return "muted"
         case (.live, .failed): return "not muted, couldn't press mute"
         case (.live, _): return "not muted"
-        case (.unknown, .unconfirmed): return "shortcut sent, not confirmed"
         case (.unknown, .needsPermission): return "in a call, needs permission"
         case (.unknown, .failed): return "in a call, mute button not found"
         case (.unknown, _): return "in a call, mute state unknown"

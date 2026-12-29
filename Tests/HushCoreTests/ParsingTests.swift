@@ -62,6 +62,5 @@ import Testing
         #expect(KeyCombo.standard.isAllowed)
         #expect(!KeyCombo(keyCode: 46, key: "M", modifiers: [.shift]).isAllowed)
         #expect(KeyCombo(keyCode: 105, key: "F13", modifiers: []).isAllowed)
-        #expect(!KeyCombo(keyCode: 49, key: "Space", modifiers: [.command, .shift]).isAllowed)
     }
 }

@@ -18,14 +18,14 @@ public actor AccessibilityCallUI: CallUI {
 
     public init(app: CallApp) { self.app = app }
 
-    public func readButton() -> ButtonReading {
+    public func readButton(searchNow: Bool) -> ButtonReading {
         if let button = cachedButton() { return .found(button.state) }
         let processes = processes()
         let allowed = processes.filter { isAllowed($0) }
         guard !allowed.isEmpty else { return processes.isEmpty ? .notFound : .denied }
 
         // A full search is costly, so after a miss wait a little before the next one.
-        guard ContinuousClock.now >= nextSearch else { return .notFound }
+        guard searchNow || ContinuousClock.now >= nextSearch else { return .notFound }
         if let button = search(allowed) {
             cached = button.element
             return .found(button.state)
@@ -37,20 +37,6 @@ public actor AccessibilityCallUI: CallUI {
     public func pressButton() -> Bool {
         guard let button = cachedButton() else { return false }
         return AXUIElementPerformAction(button.element, kAXPressAction as CFString) == .success
-    }
-
-    public func sendShortcut() -> Bool {
-        // Only Slack has a mute shortcut that works while another app is in front: ⌘⇧Space.
-        guard app == .slack, CGPreflightPostEventAccess(),
-              let source = CGEventSource(stateID: .privateState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: false)
-        else { return false }
-        for event in [down, up] {
-            event.flags = [.maskCommand, .maskShift]
-            event.post(tap: .cghidEventTap)
-        }
-        return true
     }
 
     /// Lists controls whose label mentions muting, to help when an app update renames its button.

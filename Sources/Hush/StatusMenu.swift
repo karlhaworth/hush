@@ -86,8 +86,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func requestAccess(_ sender: NSMenuItem) {
         guard let app = (sender.representedObject as? String).flatMap(CallApp.init) else { return }
         AccessibilityAccess.request(for: app)
-        // Separate from Accessibility on some systems; needed only for the Slack shortcut.
-        if app == .slack, !CGPreflightPostEventAccess() { CGRequestPostEventAccess() }
     }
 
     @objc private func toggleLogin() {

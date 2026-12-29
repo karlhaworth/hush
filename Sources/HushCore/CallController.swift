@@ -12,12 +12,11 @@ public enum ButtonReading: Equatable, Sendable {
     case denied
 }
 
-/// The app's on-screen mute button.
+/// The app's on-screen mute button. Implementations must not bring the app to the front.
 public protocol CallUI: Sendable {
-    func readButton() async -> ButtonReading
+    /// `searchNow` looks again even if a recent search found nothing.
+    func readButton(searchNow: Bool) async -> ButtonReading
     func pressButton() async -> Bool
-    /// Sends the app's own global mute shortcut. false if there is none or it can't be sent.
-    func sendShortcut() async -> Bool
 }
 
 public struct AudioUse: Equatable, Sendable {
@@ -35,7 +34,10 @@ public protocol AudioActivity: Sendable {
 }
 
 /// Mutes one call app by the most reliable route available:
-/// its API, then its mute button, then its keyboard shortcut.
+/// its API, then its mute button.
+///
+/// There is deliberately no keyboard shortcut route. Slack's global ⌘⇧Space brings its window to the
+/// front, and the Teams shortcut only works when Teams is already in front.
 public actor CallController: CallControlling {
     public nonisolated let app: CallApp
     private let remote: (any RemoteControl)?
@@ -43,8 +45,6 @@ public actor CallController: CallControlling {
     private let activity: any AudioActivity
     private let confirmationAttempts: Int
     private let confirmationInterval: Duration
-    /// True after muting by a shortcut whose result could not be read.
-    private var blindlyMuted = false
 
     public init(
         app: CallApp, remote: (any RemoteControl)? = nil, ui: any CallUI, activity: any AudioActivity,
@@ -62,40 +62,30 @@ public actor CallController: CallControlling {
         if let state = await remote?.snapshot(), state.inCall { return state }
         let use = activity.use(by: app)
         // Searching a window's elements is slow, so only do it while the app is using audio.
-        guard use.recording || use.playing else {
-            blindlyMuted = false
-            return .idle
-        }
-        if case .found(let state) = await ui.readButton() {
-            blindlyMuted = false
+        guard use.recording || use.playing else { return .idle }
+        if case .found(let state) = await ui.readButton(searchNow: false) {
             return CallSnapshot(inCall: true, mute: state)
         }
-        // An app may stop recording once muted, so a call we muted blindly still counts.
-        return CallSnapshot(inCall: use.recording || blindlyMuted, mute: .unknown)
+        return CallSnapshot(inCall: use.recording, mute: .unknown)
     }
 
-    public func setMuted(_ muted: Bool, allowBlindToggle: Bool) async -> MuteOutcome {
+    public func setMuted(_ muted: Bool) async -> MuteOutcome {
         if let state = await remote?.snapshot(), state.inCall, await remote?.setMuted(muted) == true {
             return .confirmed
         }
 
         let target: MuteState = muted ? .muted : .live
-        let reading = await ui.readButton()
-        if case .found(let state) = reading {
-            if state == target { return .confirmed }
-            guard await ui.pressButton() else { return .failed }
-            for _ in 0..<confirmationAttempts {
-                if await ui.readButton() == .found(target) { return .confirmed }
-                try? await Task.sleep(for: confirmationInterval)
-            }
-            return .unconfirmed
+        switch await ui.readButton(searchNow: true) {
+        case .found(target): return .confirmed
+        case .denied: return .needsPermission
+        case .notFound: return .failed
+        case .found: break
         }
-
-        // The shortcut is a toggle. When unmuting, only undo a toggle that Hush sent.
-        if allowBlindToggle, muted != blindlyMuted, await ui.sendShortcut() {
-            blindlyMuted = muted
-            return .unconfirmed
+        guard await ui.pressButton() else { return .failed }
+        for _ in 0..<confirmationAttempts {
+            if await ui.readButton(searchNow: false) == .found(target) { return .confirmed }
+            try? await Task.sleep(for: confirmationInterval)
         }
-        return reading == .denied ? .needsPermission : .failed
+        return .unconfirmed
     }
 }

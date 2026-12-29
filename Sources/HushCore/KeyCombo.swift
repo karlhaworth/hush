@@ -27,9 +27,7 @@ public struct KeyCombo: Codable, Equatable, Sendable {
 
     /// A global shortcut takes the key away from every app, so plain typing keys need ⌃ or ⌘.
     public var isAllowed: Bool {
-        // Slack's own mute shortcut, which Hush sends to Slack.
-        if keyCode == 49, modifiers == [.command, .shift] { return false }
-        return Self.functionKeyCodes.contains(keyCode)
+        Self.functionKeyCodes.contains(keyCode)
             || modifiers.contains(.control) || modifiers.contains(.command)
     }
 

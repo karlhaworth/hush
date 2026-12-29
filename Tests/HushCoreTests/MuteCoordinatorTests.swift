@@ -15,15 +15,13 @@ actor FakeCall: CallControlling {
     var call: CallSnapshot
     let outcome: MuteOutcome
     private(set) var requests: [Bool] = []
-    private(set) var blindAllowed: [Bool] = []
     init(_ app: CallApp, _ call: CallSnapshot, outcome: MuteOutcome = .confirmed) {
         self.app = app; self.call = call; self.outcome = outcome
     }
     func snapshot() -> CallSnapshot { call }
     func change(_ new: CallSnapshot) { call = new }
-    func setMuted(_ muted: Bool, allowBlindToggle: Bool) async -> MuteOutcome {
+    func setMuted(_ muted: Bool) async -> MuteOutcome {
         requests.append(muted)
-        blindAllowed.append(allowBlindToggle)
         await Task.yield()
         if outcome == .confirmed { call.mute = muted ? .muted : .live }
         return outcome
@@ -108,16 +106,14 @@ actor FakeCall: CallControlling {
         #expect(await teams.call == muted)
     }
 
-    @Test func blindToggleIsForbiddenWhileTheMicIsAudible() async {
-        let slack = FakeCall(.slack, unreadable, outcome: .needsPermission)
-        let sut = MuteCoordinator(mic: FakeMic(problems: ["iPhone"]), controllers: [slack])
+    @Test func warnsWhenAMicStaysAudible() async {
+        let sut = MuteCoordinator(mic: FakeMic(problems: ["USB"]), controllers: [])
         await sut.toggle()
-        #expect(await slack.blindAllowed == [false])
-        #expect(sut.status.micProblems == ["iPhone"])
+        #expect(sut.status.micProblems == ["USB"])
         #expect(sut.status.needsAttention)
     }
 
-    @Test func neverBlindlyUnmutesACallItDidNotMute() async {
+    @Test func leavesAnUnreadableCallItDidNotMute() async {
         let slack = FakeCall(.slack, .idle, outcome: .unconfirmed)
         let sut = MuteCoordinator(mic: FakeMic(), controllers: [slack])
         await sut.toggle()

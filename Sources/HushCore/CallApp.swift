@@ -51,6 +51,5 @@ public enum MuteOutcome: Equatable, Sendable {
 public protocol CallControlling: Sendable {
     var app: CallApp { get }
     func snapshot() async -> CallSnapshot
-    /// `allowBlindToggle` permits a toggle when the app's current state can't be read.
-    func setMuted(_ muted: Bool, allowBlindToggle: Bool) async -> MuteOutcome
+    func setMuted(_ muted: Bool) async -> MuteOutcome
 }

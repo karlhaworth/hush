@@ -103,9 +103,7 @@ public final class MuteCoordinator {
         var outcomes: [CallApp: MuteOutcome] = [:]
         for controller in controllers {
             guard let call = before[controller.app], call.inCall, call.mute != .muted else { continue }
-            if call.mute == .unknown, silenced.contains(controller.app) { continue }
-            // A blind toggle could unmute the app, which is only safe while the mic is silent.
-            let outcome = await controller.setMuted(true, allowBlindToggle: micStatus.problems.isEmpty)
+            let outcome = await controller.setMuted(true)
             outcomes[controller.app] = outcome
             if outcome == .confirmed || outcome == .unconfirmed { silenced.insert(controller.app) }
         }
@@ -121,7 +119,7 @@ public final class MuteCoordinator {
             let isOurs = ours.contains(controller.app)
             // With nothing of ours to undo, the user means the call that they muted by hand.
             guard isOurs || (ours.isEmpty && call.mute == .muted) else { continue }
-            outcomes[controller.app] = await controller.setMuted(false, allowBlindToggle: isOurs)
+            outcomes[controller.app] = await controller.setMuted(false)
         }
         let micStatus = await mic.unmute()
         micMuted = false
