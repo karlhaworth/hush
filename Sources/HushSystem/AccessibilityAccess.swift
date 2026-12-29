@@ -6,28 +6,29 @@ import HushCore
 /// From macOS 27.3 this is granted per app. Before that it is all or nothing.
 public enum AccessibilityAccess {
     public static func isGranted(for app: CallApp) -> Bool {
-        isGranted(bundleIDs: targets(of: app))
+        isGranted(bundleIDs: [app.bundleID])
     }
+
+    /// From macOS 27.3 a permission request shows nothing, so the user has to add Hush by hand.
+    public static var needsManualGrant: Bool {
+        if #available(macOS 27.3, *) { true } else { false }
+    }
+
+    /// Titled "System & App Protection Override" from macOS 27.3, and "Accessibility" before.
+    public static let settingsPage =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 
     static func isGranted(bundleIDs: [String]) -> Bool {
         check(bundleIDs: bundleIDs, prompt: false)
     }
 
-    /// Shows the system's permission request.
+    /// Shows the system's permission request. Has no effect when `needsManualGrant` is true.
     public static func request(for app: CallApp) {
-        _ = check(bundleIDs: targets(of: app), prompt: true)
+        _ = check(bundleIDs: [app.bundleID], prompt: true)
     }
 
     public static func isInstalled(_ app: CallApp) -> Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) != nil
-    }
-
-    /// The app plus any running helpers, because Teams may draw its meeting window in a helper.
-    private static func targets(of app: CallApp) -> [String] {
-        let helpers = NSWorkspace.shared.runningApplications
-            .compactMap(\.bundleIdentifier)
-            .filter { app.owns(bundleID: $0) }
-        return Array(Set(helpers + [app.bundleID])).sorted()
     }
 
     private static func check(bundleIDs: [String], prompt: Bool) -> Bool {

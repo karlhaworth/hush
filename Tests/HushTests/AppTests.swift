@@ -85,10 +85,14 @@ struct Snapshots {
         try save(sheet.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)), "icons")
 
         let preferences = PreferencesWindow(useShortcut: { _ in true }, recordingChanged: { _ in })
-        let view = try #require(preferences.window.contentView)
-        view.layoutSubtreeIfNeeded()
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-        bitmap.map { view.cacheDisplay(in: view.bounds, to: $0) }
-        try save(bitmap, "preferences")
+        let permission = PermissionWindow()
+        permission.prepare(for: .slack)
+        for (window, name) in [(preferences.window, "preferences"), (permission.window, "permission")] {
+            let view = try #require(window.contentView)
+            view.layoutSubtreeIfNeeded()
+            let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+            bitmap.map { view.cacheDisplay(in: view.bounds, to: $0) }
+            try save(bitmap, name)
+        }
     }
 }

@@ -18,11 +18,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let toggle: () -> Void
     private let openPreferences: () -> Void
     private let copyDiagnostics: () -> Void
+    private let requestAccess: (CallApp) -> Void
 
-    init(toggle: @escaping () -> Void, openPreferences: @escaping () -> Void, copyDiagnostics: @escaping () -> Void) {
+    init(
+        toggle: @escaping () -> Void, openPreferences: @escaping () -> Void,
+        copyDiagnostics: @escaping () -> Void, requestAccess: @escaping (CallApp) -> Void
+    ) {
         self.toggle = toggle
         self.openPreferences = openPreferences
         self.copyDiagnostics = copyDiagnostics
+        self.requestAccess = requestAccess
         super.init()
         build()
         item.menu = menu
@@ -57,7 +62,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             permission.title = "Allow Hush to Mute \(app.displayName)…"
             permission.representedObject = app.rawValue
             permission.indentationLevel = 1
-            setAction(permission, #selector(requestAccess))
+            setAction(permission, #selector(requestAccessClicked))
             menu.addItem(permission)
             permissionItems[app] = permission
         }
@@ -89,7 +94,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             let text = StatusText.app(connection, call: status.calls[app], outcome: status.outcomes[app])
             appItems[app]?.title = "\(app.displayName): \(text)"
             appItems[app]?.image = StatusIcon.dot(for: connection)
-            permissionItems[app]?.isHidden = connection != .needsPermission
+            // Offered even while the app is closed, so access can be set up ahead of a call.
+            permissionItems[app]?.isHidden =
+                !AccessibilityAccess.isInstalled(app) || AccessibilityAccess.isGranted(for: app)
         }
     }
 
@@ -102,8 +109,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func preferencesClicked() { openPreferences() }
     @objc private func diagnosticsClicked() { copyDiagnostics() }
 
-    @objc private func requestAccess(_ sender: NSMenuItem) {
+    @objc private func requestAccessClicked(_ sender: NSMenuItem) {
         guard let app = (sender.representedObject as? String).flatMap(CallApp.init) else { return }
-        AccessibilityAccess.request(for: app)
+        requestAccess(app)
     }
 }

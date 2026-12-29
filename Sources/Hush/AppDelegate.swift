@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var preferencesWindow = PreferencesWindow(
         useShortcut: { [weak self] in self?.use($0) ?? false },
         recordingChanged: { [weak self] in self?.recordingChanged($0) })
+    private lazy var permissionWindow = PermissionWindow()
     private var statusMenu: StatusMenu?
     private var refreshLoop: Task<Void, Never>?
 
@@ -17,7 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = StatusMenu(
             toggle: { [weak self] in self?.toggle() },
             openPreferences: { [weak self] in self?.preferencesWindow.show() },
-            copyDiagnostics: { [weak self] in self?.copyDiagnostics() })
+            copyDiagnostics: { [weak self] in self?.copyDiagnostics() },
+            requestAccess: { [weak self] in self?.requestAccess(to: $0) })
         statusMenu = menu
         coordinator.onChange = { [weak menu] in menu?.show($0) }
         menu.shortcutWorks = hotKey.register(Preferences.shortcut)
@@ -26,9 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = Self.makeMainMenu()
 
         let coordinator = coordinator
+        let permissionWindow = permissionWindow
         refreshLoop = Task {
             while !Task.isCancelled {
                 await coordinator.refresh()
+                permissionWindow.refresh()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -105,6 +109,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let id = changed?.bundleIdentifier, CallApp.allCases.contains(where: { $0.owns(bundleID: id) }) else { return }
         let coordinator = coordinator
         Task { await coordinator.refresh() }
+    }
+
+    private func requestAccess(to app: CallApp) {
+        if AccessibilityAccess.needsManualGrant {
+            permissionWindow.show(for: app)
+        } else {
+            AccessibilityAccess.request(for: app)
+        }
     }
 
     private func copyDiagnostics() {

@@ -30,13 +30,17 @@ open build/Hush.app
 ```
 
 The menu shows whether Teams and Slack are installed, open, permitted and answering, and updates as they
-open and close. While one is open without permission, choose **Allow Hush to Mute Slack…** or
-**…Microsoft Teams…**. From macOS 27.3 this
-permission covers only the apps you pick; earlier versions grant Accessibility for the whole Mac.
+open and close. To give permission, choose **Allow Hush to Mute Slack…** or **…Microsoft Teams…**.
+
+- **macOS 27.3 and later:** macOS no longer shows a permission dialog, so Hush opens a short guide instead.
+  In System Settings > Privacy & Security > System & App Protection Override, click **+**, choose Hush, click
+  **Choose Apps**, pick the call app, and set it to **At Any Time**. Hush can then control only that app.
+- **Earlier versions:** macOS asks for Accessibility, which covers the whole Mac.
+
 Muting the microphone needs no permission.
 
-The build is ad-hoc signed, so macOS may ask for permission again after you rebuild. To avoid that, set
-`HUSH_SIGN_IDENTITY` to a code signing certificate in your keychain.
+The build is ad-hoc signed, so macOS treats every rebuild as a new app: remove Hush from that list and add it
+again. To avoid that, set `HUSH_SIGN_IDENTITY` to a code signing certificate in your keychain.
 
 ## How it mutes
 
