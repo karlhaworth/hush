@@ -12,5 +12,6 @@ let package = Package(
         .executableTarget(name: "Hush", dependencies: ["HushCore", "HushSystem"]),
         .testTarget(name: "HushCoreTests", dependencies: ["HushCore"]),
         .testTarget(name: "HushSystemTests", dependencies: ["HushSystem"]),
+        .testTarget(name: "HushTests", dependencies: ["Hush"]),
     ]
 )

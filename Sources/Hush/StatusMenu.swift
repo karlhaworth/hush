@@ -1,102 +1,109 @@
 import AppKit
 import HushCore
 import HushSystem
-import ServiceManagement
 
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
-    var shortcutWorks = true { didSet { updateIcon() } }
+    var shortcutWorks = true { didSet { update() } }
 
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let toggle: () -> Void
-    private let changeShortcut: () -> Void
-    private let copyDiagnostics: () -> Void
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let menu = NSMenu()
+    private let toggleItem = NSMenuItem()
+    private let shortcutItem = NSMenuItem()
+    private let micItem = NSMenuItem()
+    private var appItems: [CallApp: NSMenuItem] = [:]
+    private var permissionItems: [CallApp: NSMenuItem] = [:]
     private var status = HushStatus()
 
-    init(toggle: @escaping () -> Void, changeShortcut: @escaping () -> Void, copyDiagnostics: @escaping () -> Void) {
+    private let toggle: () -> Void
+    private let openPreferences: () -> Void
+    private let copyDiagnostics: () -> Void
+
+    init(toggle: @escaping () -> Void, openPreferences: @escaping () -> Void, copyDiagnostics: @escaping () -> Void) {
         self.toggle = toggle
-        self.changeShortcut = changeShortcut
+        self.openPreferences = openPreferences
         self.copyDiagnostics = copyDiagnostics
         super.init()
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.delegate = self
+        build()
         item.menu = menu
-        updateIcon()
+        update()
     }
 
     func show(_ status: HushStatus) {
         self.status = status
-        updateIcon()
+        update()
     }
 
-    // Built on opening, so permissions and login state are always current.
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        add(to: menu, status.isMuted ? "Unmute" : "Mute", #selector(toggleClicked))
-        addNote(to: menu, "Shortcut: \(Preferences.shortcut.description)" + (shortcutWorks ? "" : " (unavailable)"))
+    func menuNeedsUpdate(_ menu: NSMenu) { update() }
+
+    private func build() {
+        menu.autoenablesItems = false
+        menu.delegate = self
+        setAction(toggleItem, #selector(toggleClicked))
+        menu.addItem(toggleItem)
+        shortcutItem.isEnabled = false
+        menu.addItem(shortcutItem)
+        micItem.isEnabled = false
+        menu.addItem(micItem)
         menu.addItem(.separator())
 
-        for app in CallApp.allCases where AccessibilityAccess.isInstalled(app) {
-            addNote(to: menu, "\(app.displayName): \(StatusText.call(status.calls[app], outcome: status.outcomes[app]))")
-            if !AccessibilityAccess.isGranted(for: app) {
-                add(to: menu, "Allow Hush to Mute \(app.displayName)…", #selector(requestAccess)).representedObject = app.rawValue
-            }
+        for app in CallApp.allCases {
+            let row = NSMenuItem()
+            row.isEnabled = false
+            menu.addItem(row)
+            appItems[app] = row
+
+            let permission = NSMenuItem()
+            permission.title = "Allow Hush to Mute \(app.displayName)…"
+            permission.representedObject = app.rawValue
+            permission.indentationLevel = 1
+            setAction(permission, #selector(requestAccess))
+            menu.addItem(permission)
+            permissionItems[app] = permission
         }
-        for name in status.micProblems {
-            addNote(to: menu, StatusText.micProblem(name, muted: status.isMuted))
+        menu.addItem(.separator())
+
+        let preferences = NSMenuItem(title: "Preferences…", action: nil, keyEquivalent: ",")
+        setAction(preferences, #selector(preferencesClicked))
+        menu.addItem(preferences)
+        let diagnostics = NSMenuItem(title: "Copy Diagnostics", action: nil, keyEquivalent: "")
+        setAction(diagnostics, #selector(diagnosticsClicked))
+        menu.addItem(diagnostics)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Hush", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
+    }
+
+    /// Changes items in place, so an open menu shows an app connecting or a call starting.
+    private func update() {
+        let indicator = status.indicator
+        item.button?.image = StatusIcon.image(for: indicator)
+        item.button?.toolTip = StatusIcon.description(for: indicator)
+
+        toggleItem.title = status.isMuted ? "Unmute" : "Mute"
+        shortcutItem.title = "Shortcut: \(Preferences.shortcut.description)" + (shortcutWorks ? "" : " (unavailable)")
+        micItem.isHidden = status.micProblems.isEmpty
+        micItem.title = status.micProblems.map { StatusText.micProblem($0, muted: status.isMuted) }.joined(separator: ", ")
+
+        for app in CallApp.allCases {
+            let connection = status.connections[app]
+            let text = StatusText.app(connection, call: status.calls[app], outcome: status.outcomes[app])
+            appItems[app]?.title = "\(app.displayName): \(text)"
+            appItems[app]?.image = StatusIcon.dot(for: connection)
+            permissionItems[app]?.isHidden = connection != .needsPermission
         }
-        menu.addItem(.separator())
-
-        add(to: menu, "Change Shortcut…", #selector(changeShortcutClicked))
-        let login = add(to: menu, "Open at Login", #selector(toggleLogin))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        add(to: menu, "Copy Diagnostics", #selector(copyDiagnosticsClicked))
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Hush", action: #selector(NSApplication.terminate), keyEquivalent: "q")
-        menu.addItem(quit)
     }
 
-    private func updateIcon() {
-        let attention = status.needsAttention || !shortcutWorks
-        let symbol = attention ? "exclamationmark.triangle.fill" : status.isMuted ? "mic.slash.fill" : "mic"
-        let text = (status.isMuted ? "Hush: muted" : "Hush: not muted") + (attention ? ", needs attention" : "")
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
-        item.button?.toolTip = text
-    }
-
-    @discardableResult
-    private func add(to menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
-        let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        entry.target = self
-        menu.addItem(entry)
-        return entry
-    }
-
-    private func addNote(to menu: NSMenu, _ title: String) {
-        let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        entry.isEnabled = false
-        menu.addItem(entry)
+    private func setAction(_ item: NSMenuItem, _ action: Selector) {
+        item.target = self
+        item.action = action
     }
 
     @objc private func toggleClicked() { toggle() }
-    @objc private func changeShortcutClicked() { changeShortcut() }
-    @objc private func copyDiagnosticsClicked() { copyDiagnostics() }
+    @objc private func preferencesClicked() { openPreferences() }
+    @objc private func diagnosticsClicked() { copyDiagnostics() }
 
     @objc private func requestAccess(_ sender: NSMenuItem) {
         guard let app = (sender.representedObject as? String).flatMap(CallApp.init) else { return }
         AccessibilityAccess.request(for: app)
-    }
-
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
-        } catch {
-            NSAlert(error: error).runModal()
-        }
     }
 }
