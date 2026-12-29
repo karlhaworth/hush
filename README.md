@@ -4,7 +4,10 @@ A native macOS menu bar app that mutes you with one global shortcut. It mutes **
 (Microsoft Teams or Slack), so others see you as muted, and **your microphones**, so nothing gets through
 if the app is slow to respond.
 
-The default shortcut is **⌃⌥M**. Change it from the menu.
+The default shortcut is **⌃⌥⌘M**. Change it, or turn on **Start at Login**, in Preferences.
+
+The menu bar icon is **red when muted** and **green when live**. Orange means a microphone in use did not
+respond to muting or unmuting.
 
 ## Status
 
@@ -13,7 +16,7 @@ The default shortcut is **⌃⌥M**. Change it from the menu.
 | Microphone mute | Tested on real hardware |
 | Teams local API | Tested against a simulated Teams, not yet in a real call |
 | Teams mute button | Not yet tested in a real call |
-| Slack mute button and shortcut | Not yet tested in a real huddle |
+| Slack mute button | Not yet tested in a real huddle |
 
 Button labels are matched in English only.
 
@@ -26,7 +29,9 @@ Needs macOS 14.2 or later and Swift 6. The Xcode Command Line Tools are enough.
 open build/Hush.app
 ```
 
-Open the menu and choose **Allow Hush to Mute Slack…** or **…Microsoft Teams…**. From macOS 27.3 this
+The menu shows whether Teams and Slack are installed, open, permitted and answering, and updates as they
+open and close. While one is open without permission, choose **Allow Hush to Mute Slack…** or
+**…Microsoft Teams…**. From macOS 27.3 this
 permission covers only the apps you pick; earlier versions grant Accessibility for the whole Mac.
 Muting the microphone needs no permission.
 
@@ -36,12 +41,13 @@ The build is ad-hoc signed, so macOS may ask for permission again after you rebu
 ## How it mutes
 
 1. **Microphones.** Every input device is muted with its mute switch, or by setting its input volume to
-   zero. Hush reads the result back. Some microphones, such as a Continuity iPhone, support neither; if one
-   is in use, the menu bar icon becomes a warning.
+   zero. Hush reads the result back, and warns if a microphone in use is still audible. An iPhone used as
+   a microphone is left out, because macOS offers no way to mute it.
 2. **Teams.** Hush tries the local API first (Teams: Settings > Privacy > Manage API). Microsoft announced
    its retirement for 2026 and administrators can disable it, so the fallback is pressing the mute button.
-3. **Slack.** Slack has no public API for huddle mute. Hush presses the mute button, or sends Slack's own
-   ⌘⇧Space shortcut if it can't find the button.
+3. **Slack.** Slack has no public API for huddle mute. Hush presses the mute button through
+   Accessibility. It never sends Slack's global ⌘⇧Space shortcut, because Slack responds to that by
+   bringing its window to the front.
 
 Other behavior:
 
@@ -63,7 +69,8 @@ HUSH_LIVE_TESTS=1 ./scripts/test.sh    # also mutes and restores the real microp
 ```
 
 `HushCore` holds the decisions and has no system calls. `HushSystem` holds the CoreAudio, Accessibility and
-Teams adapters. `Hush` is the menu bar app.
+Teams adapters. `Hush` is the menu bar app. Set `HUSH_SNAPSHOTS` to a folder to save pictures of the
+interface while testing.
 
 ## Privacy
 
