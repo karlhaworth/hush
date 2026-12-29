@@ -93,7 +93,14 @@ public struct CoreAudioInputs: AudioInputs {
 
     private func inputIDs() -> [AudioObjectID] {
         AudioProperty.list(AudioProperty.system, kAudioHardwarePropertyDevices)
-            .filter { !AudioProperty.list($0, kAudioDevicePropertyStreams, input: true).isEmpty }
+            .filter { !AudioProperty.list($0, kAudioDevicePropertyStreams, input: true).isEmpty && !isContinuity($0) }
+    }
+
+    /// An iPhone used as a microphone. macOS offers no way to mute it, so Hush leaves it out entirely.
+    private func isContinuity(_ device: AudioObjectID) -> Bool {
+        let transport = AudioProperty.value(device, kAudioDevicePropertyTransportType, initial: UInt32(0))
+        return transport == kAudioDeviceTransportTypeContinuityCaptureWired
+            || transport == kAudioDeviceTransportTypeContinuityCaptureWireless
     }
 
     private func id(of uid: String) -> AudioObjectID? {
