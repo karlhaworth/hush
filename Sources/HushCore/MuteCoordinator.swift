@@ -1,16 +1,18 @@
 public struct HushStatus: Equatable, Sendable {
     public var isMuted = false
+    public var connections: [CallApp: AppConnection] = [:]
     public var calls: [CallApp: CallSnapshot] = [:]
     public var outcomes: [CallApp: MuteOutcome] = [:]
     public var micProblems: [String] = []
 
     public init() {}
 
-    /// Something may still be audible, or an app may not match what the icon shows.
-    public var needsAttention: Bool {
-        !micProblems.isEmpty || outcomes.contains { app, outcome in
-            calls[app]?.inCall == true && (outcome == .failed || outcome == .needsPermission)
-        }
+    public enum Indicator: Sendable { case muted, live, warning }
+
+    /// Never `.muted` while a microphone in use is still audible.
+    public var indicator: Indicator {
+        if !micProblems.isEmpty { return .warning }
+        return isMuted ? .muted : .live
     }
 }
 
@@ -59,9 +61,11 @@ public final class MuteCoordinator {
         let started = generation
         let micStatus = await mic.refresh()
         let calls = await snapshots()
+        let connections = await connections()
         // A press during those awaits makes these readings stale.
         guard !isApplying, generation == started else { return }
 
+        status.connections = connections
         let previous = status.calls
         micMuted = micStatus.isMuted
 
@@ -138,9 +142,16 @@ public final class MuteCoordinator {
         }
     }
 
+    private func connections() async -> [CallApp: AppConnection] {
+        var result: [CallApp: AppConnection] = [:]
+        for controller in controllers { result[controller.app] = await controller.connection() }
+        return result
+    }
+
     private func publish(calls: [CallApp: CallSnapshot], micProblems: [String], outcomes: [CallApp: MuteOutcome]) {
         let active = calls.values.filter(\.inCall)
         var next = HushStatus()
+        next.connections = status.connections
         next.isMuted = micMuted || (!active.isEmpty && active.allSatisfy { $0.mute == .muted })
         next.calls = calls
         next.micProblems = micProblems

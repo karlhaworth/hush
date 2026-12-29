@@ -89,6 +89,7 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
         let sut = TeamsRemote(port: port, tokens: tokens, appVersion: "1", isTeamsRunning: { true })
         #expect(await eventually { await sut.snapshot() == CallSnapshot(inCall: true, mute: .live) })
         #expect(tokens.load() == "token-1")
+        #expect(await sut.isConnected())
         #expect(await sut.setMuted(true))
         #expect(await sut.snapshot() == CallSnapshot(inCall: true, mute: .muted))
         #expect(await sut.setMuted(false))
@@ -111,6 +112,7 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
         #expect(await eventually { await sut.snapshot() != nil })
         teams.stop()
         #expect(await eventually { await sut.snapshot() == nil })
+        #expect(await !sut.isConnected())
     }
 
     @Test func staysAwayFromThePortWhenTeamsIsNotRunning() async throws {

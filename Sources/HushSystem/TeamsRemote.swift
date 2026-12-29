@@ -28,6 +28,8 @@ public actor TeamsRemote: RemoteControl {
     private let session = URLSession(configuration: .ephemeral)
 
     private var socket: URLSessionWebSocketTask?
+    /// Set by the first message, because a socket task exists before anything has answered.
+    private var hasAnswered = false
     private var meeting: TeamsProtocol.MeetingState?
     private var nextAttempt = ContinuousClock.now
     private var requestID = 0
@@ -43,6 +45,11 @@ public actor TeamsRemote: RemoteControl {
         self.appVersion = appVersion
         self.retryInterval = retryInterval
         self.isTeamsRunning = isTeamsRunning
+    }
+
+    public func isConnected() -> Bool {
+        connectIfNeeded()
+        return hasAnswered
     }
 
     public func snapshot() -> CallSnapshot? {
@@ -80,6 +87,7 @@ public actor TeamsRemote: RemoteControl {
     private func listen(to task: URLSessionWebSocketTask) async {
         while let message = try? await task.receive() {
             guard case .string(let text) = message, let decoded = TeamsProtocol.decode(text) else { continue }
+            hasAnswered = true
             if let token = decoded.tokenRefresh { tokens.save(token) }
             if let update = decoded.meetingUpdate?.meetingState {
                 meeting = TeamsProtocol.MeetingState(
@@ -90,6 +98,7 @@ public actor TeamsRemote: RemoteControl {
         task.cancel()
         if socket === task {
             socket = nil
+            hasAnswered = false
             meeting = nil
         }
     }

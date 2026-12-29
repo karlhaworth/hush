@@ -8,7 +8,9 @@ import Testing
             #expect(StatusText.call(unknown, outcome: outcome) != "muted")
         }
         #expect(StatusText.call(CallSnapshot(inCall: true, mute: .muted), outcome: nil) == "muted")
-        #expect(StatusText.call(nil, outcome: nil) == "no call")
+        #expect(StatusText.app(.notOpen, call: .idle, outcome: nil) == "not open")
+        #expect(StatusText.app(.connected, call: .idle, outcome: nil) == "connected, no call")
+        #expect(StatusText.app(.connected, call: CallSnapshot(inCall: true, mute: .live), outcome: nil) == "not muted")
     }
 
     @Test func micProblemsNameTheDevice() {

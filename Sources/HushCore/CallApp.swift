@@ -39,6 +39,19 @@ public struct CallSnapshot: Equatable, Sendable {
     public static let idle = CallSnapshot(inCall: false, mute: .unknown)
 }
 
+/// Whether Hush can reach a call app right now.
+public enum AppConnection: Equatable, Sendable {
+    case notInstalled, notOpen, needsPermission
+    /// Open and permitted, but not answering. Normal for a moment while an app starts.
+    case notResponding
+    /// The app answered an Accessibility request.
+    case connected
+    /// The app's own API is connected.
+    case connectedByAPI
+
+    public var isConnected: Bool { self == .connected || self == .connectedByAPI }
+}
+
 public enum MuteOutcome: Equatable, Sendable {
     /// The app itself reports the requested state.
     case confirmed
@@ -50,6 +63,7 @@ public enum MuteOutcome: Equatable, Sendable {
 
 public protocol CallControlling: Sendable {
     var app: CallApp { get }
+    func connection() async -> AppConnection
     func snapshot() async -> CallSnapshot
     func setMuted(_ muted: Bool) async -> MuteOutcome
 }

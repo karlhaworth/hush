@@ -58,7 +58,7 @@ import Testing
     }
 
     @Test func combosDescribeAndValidateThemselves() {
-        #expect(KeyCombo.standard.description == "⌃⌥M")
+        #expect(KeyCombo.standard.description == "⌃⌥⌘M")
         #expect(KeyCombo.standard.isAllowed)
         #expect(!KeyCombo(keyCode: 46, key: "M", modifiers: [.shift]).isAllowed)
         #expect(KeyCombo(keyCode: 105, key: "F13", modifiers: []).isAllowed)

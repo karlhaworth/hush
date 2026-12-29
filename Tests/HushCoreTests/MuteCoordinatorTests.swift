@@ -18,6 +18,9 @@ actor FakeCall: CallControlling {
     init(_ app: CallApp, _ call: CallSnapshot, outcome: MuteOutcome = .confirmed) {
         self.app = app; self.call = call; self.outcome = outcome
     }
+    var link = AppConnection.notOpen
+    func connect(_ new: AppConnection) { link = new }
+    func connection() -> AppConnection { link }
     func snapshot() -> CallSnapshot { call }
     func change(_ new: CallSnapshot) { call = new }
     func setMuted(_ muted: Bool) async -> MuteOutcome {
@@ -45,6 +48,22 @@ actor FakeCall: CallControlling {
         #expect(!sut.status.isMuted)
         #expect(await !mic.muted)
         #expect(await teams.call == live)
+    }
+
+    @Test func noticesAnAppOpeningAndClosing() async {
+        let slack = FakeCall(.slack, .idle)
+        let sut = MuteCoordinator(mic: FakeMic(), controllers: [slack])
+        await sut.refresh()
+        #expect(sut.status.connections[.slack] == .notOpen)
+        await slack.connect(.connected)
+        await sut.refresh()
+        #expect(sut.status.connections[.slack] == .connected)
+        await sut.toggle()
+        #expect(sut.status.connections[.slack] == .connected)
+        #expect(sut.status.indicator == .muted)
+        await slack.connect(.notOpen)
+        await sut.refresh()
+        #expect(sut.status.connections[.slack] == .notOpen)
     }
 
     @Test func worksOutsideACall() async {
@@ -110,7 +129,7 @@ actor FakeCall: CallControlling {
         let sut = MuteCoordinator(mic: FakeMic(problems: ["USB"]), controllers: [])
         await sut.toggle()
         #expect(sut.status.micProblems == ["USB"])
-        #expect(sut.status.needsAttention)
+        #expect(sut.status.indicator == .warning)
     }
 
     @Test func leavesAnUnreadableCallItDidNotMute() async {

@@ -5,9 +5,11 @@ actor FakeUI: CallUI {
     var reading: ButtonReading
     let responds: Bool
     private(set) var presses = 0
-    init(_ reading: ButtonReading, responds: Bool = true) {
-        self.reading = reading; self.responds = responds
+    let link: AppConnection
+    init(_ reading: ButtonReading, responds: Bool = true, link: AppConnection = .connected) {
+        self.reading = reading; self.responds = responds; self.link = link
     }
+    func connection() -> AppConnection { link }
     func readButton(searchNow: Bool) -> ButtonReading { reading }
     func pressButton() -> Bool {
         presses += 1
@@ -20,6 +22,7 @@ actor FakeRemote: RemoteControl {
     var state: CallSnapshot?
     let works: Bool
     init(_ state: CallSnapshot?, works: Bool = true) { self.state = state; self.works = works }
+    func isConnected() -> Bool { state != nil }
     func snapshot() -> CallSnapshot? { state }
     func setMuted(_ muted: Bool) -> Bool {
         if works { state?.mute = muted ? .muted : .live }
@@ -71,6 +74,14 @@ struct FakeActivity: AudioActivity {
     @Test func saysWhyItCouldNotMute() async {
         #expect(await controller(ui: FakeUI(.denied), activity: inCall).setMuted(true) == .needsPermission)
         #expect(await controller(ui: FakeUI(.notFound), activity: inCall).setMuted(true) == .failed)
+    }
+
+    @Test func connectionReportsTheBestRouteToAnOpenApp() async {
+        let api = FakeRemote(.idle), offline = FakeRemote(nil)
+        #expect(await controller(.teams, remote: api, ui: FakeUI(.notFound), activity: quiet).connection() == .connectedByAPI)
+        #expect(await controller(.teams, remote: api, ui: FakeUI(.denied, link: .needsPermission), activity: quiet).connection() == .connectedByAPI)
+        #expect(await controller(.teams, remote: offline, ui: FakeUI(.notFound), activity: quiet).connection() == .connected)
+        #expect(await controller(.teams, remote: api, ui: FakeUI(.notFound, link: .notOpen), activity: quiet).connection() == .notOpen)
     }
 
     @Test func noAudioMeansNoCall() async {

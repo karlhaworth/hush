@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import HushCore
 import Testing
@@ -18,6 +19,14 @@ import Testing
         let saved: [String: Restoration] = ["a": .muteSwitch, "b": .volume(0.4)]
         DefaultsRestorationStore(defaults: defaults).save(saved)
         #expect(DefaultsRestorationStore(defaults: defaults).load() == saved)
+    }
+
+    @Test(arguments: CallApp.allCases)
+    func connectionMatchesWhatIsReallyOpen(app: CallApp) async {
+        let connection = await AccessibilityCallUI(app: app).connection()
+        let isOpen = !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
+        #expect((connection == .notOpen || connection == .notInstalled) == !isOpen)
+        #expect((connection == .notInstalled) == !AccessibilityAccess.isInstalled(app))
     }
 
     @Test func diagnosticsLeaveOutMessages() {

@@ -18,6 +18,19 @@ public actor AccessibilityCallUI: CallUI {
 
     public init(app: CallApp) { self.app = app }
 
+    public func connection() -> AppConnection {
+        guard let main = processes().first(where: { $0.bundleIdentifier == app.bundleID }) else {
+            return AccessibilityAccess.isInstalled(app) ? .notOpen : .notInstalled
+        }
+        guard isAllowed(main) else { return .needsPermission }
+        var role: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(root(of: main), kAXRoleAttribute as CFString, &role) {
+        case .success: return .connected
+        case .apiDisabled: return .needsPermission
+        default: return .notResponding
+        }
+    }
+
     public func readButton(searchNow: Bool) -> ButtonReading {
         if let button = cachedButton() { return .found(button.state) }
         let processes = processes()
@@ -104,12 +117,7 @@ public actor AccessibilityCallUI: CallUI {
     private func walk(
         _ process: NSRunningApplication, visited: inout Int, visit: (AXUIElement, String) -> Bool
     ) -> AXUIElement? {
-        let root = AXUIElementCreateApplication(process.processIdentifier)
-        AXUIElementSetMessagingTimeout(root, 0.25)
-        if preparedPIDs.insert(process.processIdentifier).inserted {
-            // Electron builds its accessibility tree only when asked. The tree appears shortly after.
-            AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        }
+        let root = root(of: process)
         let deadline = ContinuousClock.now + searchBudget
         var queue = elements(root, kAXWindowsAttribute)
         var next = 0
@@ -122,6 +130,18 @@ public actor AccessibilityCallUI: CallUI {
             queue += elements(element, kAXChildrenAttribute)
         }
         return nil
+    }
+
+    private func root(of process: NSRunningApplication) -> AXUIElement {
+        let pid = process.processIdentifier
+        let root = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(root, 0.25)
+        if !preparedPIDs.contains(pid),
+           // Electron builds its accessibility tree only when asked. The tree appears shortly after.
+           AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+            preparedPIDs.insert(pid)
+        }
+        return root
     }
 
     private func muteState(of element: AXUIElement) -> MuteState? {

@@ -1,5 +1,6 @@
 /// An app's own mute API, such as the Teams local WebSocket.
 public protocol RemoteControl: Sendable {
+    func isConnected() async -> Bool
     /// nil when not connected.
     func snapshot() async -> CallSnapshot?
     /// true once the app reports the requested state.
@@ -14,6 +15,8 @@ public enum ButtonReading: Equatable, Sendable {
 
 /// The app's on-screen mute button. Implementations must not bring the app to the front.
 public protocol CallUI: Sendable {
+    /// Checks by asking the app something, not just by looking for its process.
+    func connection() async -> AppConnection
     /// `searchNow` looks again even if a recent search found nothing.
     func readButton(searchNow: Bool) async -> ButtonReading
     func pressButton() async -> Bool
@@ -56,6 +59,12 @@ public actor CallController: CallControlling {
         self.activity = activity
         self.confirmationAttempts = confirmationAttempts
         self.confirmationInterval = confirmationInterval
+    }
+
+    public func connection() async -> AppConnection {
+        let direct = await ui.connection()
+        guard direct != .notInstalled, direct != .notOpen else { return direct }
+        return await remote?.isConnected() == true ? .connectedByAPI : direct
     }
 
     public func snapshot() async -> CallSnapshot {
