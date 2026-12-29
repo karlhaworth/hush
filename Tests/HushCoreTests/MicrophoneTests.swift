@@ -79,12 +79,34 @@ final class FakeStore: RestorationStore, @unchecked Sendable {
         #expect(inputs.devices().last?.volume == 0)
     }
 
-    @Test func refreshNoticesAnOutsideUnmute() async {
+    @Test func staysMutedWhenAnotherAppRaisesTheVolume() async {
+        // Call apps adjust the input volume by themselves.
+        let inputs = FakeInputs([volumeOnly])
+        let mic = Microphone(inputs: inputs, store: FakeStore())
+        _ = await mic.mute()
+        inputs.setVolume(0.9, uid: "b")
+        #expect(await mic.refresh().isMuted)
+        #expect(inputs.devices().first?.volume == 0)
+        _ = await mic.unmute()
+        #expect(inputs.devices() == [volumeOnly])
+    }
+
+    @Test func staysMutedWhenAnotherAppFlipsTheMuteSwitch() async {
         let inputs = FakeInputs([switchable])
         let mic = Microphone(inputs: inputs, store: FakeStore())
         _ = await mic.mute()
         inputs.setMuted(false, uid: "a")
-        #expect(await mic.refresh().isMuted == false)
+        #expect(await mic.refresh().isMuted)
+        #expect(inputs.devices().first?.muted == true)
+    }
+
+    @Test func aVirtualDeviceThatIgnoresMuteDoesNotUnmuteTheRest() async {
+        let virtual = InputDevice(uid: "v", name: "Virtual", muted: false, volume: nil, isActive: false)
+        let inputs = FakeInputs([switchable, virtual], stubborn: ["v"])
+        let mic = Microphone(inputs: inputs, store: FakeStore())
+        _ = await mic.mute()
+        #expect(await mic.refresh() == MicStatus(isMuted: true))
+        #expect(inputs.devices().first?.muted == true)
     }
 
     @Test func recoversAfterACrash() async {

@@ -41,17 +41,20 @@ public struct MicStatus: Equatable, Sendable {
     public var isMuted: Bool
     /// Names of active devices whose state isn't what was asked for.
     public var problems: [String]
+    /// Names of devices that something else unmuted, and that Hush has just muted again.
+    public var remuted: [String]
 
-    public init(isMuted: Bool, problems: [String] = []) {
+    public init(isMuted: Bool, problems: [String] = [], remuted: [String] = []) {
         self.isMuted = isMuted
         self.problems = problems
+        self.remuted = remuted
     }
 }
 
 public protocol MicrophoneControlling: Sendable {
     func mute() async -> MicStatus
     func unmute() async -> MicStatus
-    /// Checks that the mic is still in the state Hush left it in, and mutes newly connected devices.
+    /// While muted, keeps every device muted, including newly connected ones.
     func refresh() async -> MicStatus
 }
 
@@ -99,14 +102,19 @@ public actor Microphone: MicrophoneControlling {
             if devices.contains(where: { restorations[$0.uid] != nil }) { return unmute() }
             return MicStatus(isMuted: false)
         }
-        // Someone else unmuted a device. Believe them instead of showing a stale "muted".
-        if devices.contains(where: { restorations[$0.uid] != nil && !$0.isSilent }) { return unmute() }
-        silence(devices.filter { restorations[$0.uid] == nil })
-        return mutedStatus()
+        // Call apps adjust the microphone by themselves, and some virtual devices ignore muting.
+        // Neither means that the user wants to be heard, so mute again and never unmute from here.
+        let undone = devices.filter { restorations[$0.uid] != nil && !$0.isSilent }
+        silence(devices.filter { restorations[$0.uid] == nil } + undone)
+        var status = mutedStatus()
+        let silent = Set(inputs.devices().filter(\.isSilent).map(\.uid))
+        status.remuted = undone.filter { silent.contains($0.uid) }.map(\.name)
+        return status
     }
 
     private func silence(_ devices: [InputDevice]) {
-        for device in devices {
+        // Keep an existing entry: it holds the volume from before Hush muted the device.
+        for device in devices where restorations[device.uid] == nil {
             if device.muted != nil {
                 restorations[device.uid] = .muteSwitch
             } else if let volume = device.volume, volume > 0 {
