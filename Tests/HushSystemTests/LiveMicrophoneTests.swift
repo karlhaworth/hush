@@ -31,7 +31,7 @@ struct LiveMicrophoneTests {
         }
     }
 
-    /// CoreAudio applies changes a moment after they are requested.
+    /// Some drivers apply changes a moment after they are requested.
     private func settles(_ devices: [InputDevice], muted: Bool) async -> Bool {
         for _ in 0..<100 {
             let now = CoreAudioInputs().devices()

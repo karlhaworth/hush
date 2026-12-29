@@ -16,7 +16,8 @@ public struct InputDevice: Equatable, Sendable {
         self.isActive = isActive
     }
 
-    var isSilent: Bool { muted == true || volume == 0 }
+    /// Goes by the mute switch when there is one. A volume of zero can be raised by any app at any time.
+    var isSilent: Bool { muted ?? (volume == 0) }
 }
 
 public protocol AudioInputs: Sendable {

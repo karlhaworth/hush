@@ -100,6 +100,19 @@ final class FakeStore: RestorationStore, @unchecked Sendable {
         #expect(inputs.devices().first?.muted == true)
     }
 
+    @Test func zeroVolumeDoesNotCountAsMutedWhenThereIsASwitch() async {
+        var quiet = switchable
+        quiet.volume = 0
+        let inputs = FakeInputs([quiet])
+        let mic = Microphone(inputs: inputs, store: FakeStore())
+        _ = await mic.mute()
+        inputs.setMuted(false, uid: "a")
+        _ = await mic.refresh()
+        #expect(inputs.devices().first?.muted == true)
+        _ = await mic.unmute()
+        #expect(inputs.devices() == [quiet])
+    }
+
     @Test func aVirtualDeviceThatIgnoresMuteDoesNotUnmuteTheRest() async {
         let virtual = InputDevice(uid: "v", name: "Virtual", muted: false, volume: nil, isActive: false)
         let inputs = FakeInputs([switchable, virtual], stubborn: ["v"])
