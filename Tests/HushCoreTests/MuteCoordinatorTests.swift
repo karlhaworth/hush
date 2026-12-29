@@ -99,8 +99,39 @@ actor FakeCall: CallControlling {
         await sut.toggle()
         await teams.change(live)
         await sut.refresh()
+        await sut.refresh()
         #expect(await !mic.muted)
         #expect(!sut.status.isMuted)
+    }
+
+    @Test func oneOddReadingDoesNotOpenTheMic() async {
+        let mic = FakeMic(), teams = FakeCall(.teams, live)
+        let sut = MuteCoordinator(mic: mic, controllers: [teams])
+        await sut.toggle()
+        for odd in [live, unreadable, live, muted, live] {
+            await teams.change(odd)
+            await sut.refresh()
+            #expect(await mic.muted)
+        }
+    }
+
+    @Test func staysMutedForAsLongAsNobodyUnmutes() async {
+        let mic = FakeMic(), teams = FakeCall(.teams, live)
+        let sut = MuteCoordinator(mic: mic, controllers: [teams])
+        await sut.toggle()
+        for _ in 0..<100 { await sut.refresh() }
+        #expect(await mic.muted)
+        #expect(sut.status.isMuted)
+        #expect(await teams.requests == [true])
+    }
+
+    @Test func explainsEachChange() async {
+        var events: [String] = []
+        let sut = MuteCoordinator(mic: FakeMic(), controllers: [FakeCall(.teams, live)])
+        sut.onEvent = { events.append($0) }
+        await sut.toggle()
+        await sut.toggle()
+        #expect(events == ["muted by Hush, Microsoft Teams confirmed", "unmuted by Hush, Microsoft Teams confirmed"])
     }
 
     @Test func mutesACallJoinedWhileMuted() async {

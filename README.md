@@ -55,7 +55,9 @@ again. To avoid that, set `HUSH_SIGN_IDENTITY` to a code signing certificate in 
 
 Other behavior:
 
-- Unmuting in Teams or Slack also unmutes the microphone, when Hush can read the app's state.
+- Muting holds until you unmute, with Hush or in the call. If anything else unmutes a microphone, Hush mutes it
+  again within about a second.
+- Unmuting in Teams or Slack also unmutes the microphone, a second or two later, when Hush can read the app's state.
 - Joining a call while muted mutes that call too.
 - With two calls open, unmuting only affects the ones Hush muted.
 - Quitting Hush restores your microphones. After a crash, the next launch still knows how to restore them.
@@ -63,7 +65,8 @@ Other behavior:
 ## Troubleshooting
 
 If the menu says the mute button was not found, choose **Copy Diagnostics** during the call. It lists
-microphones and any short control label that mentions muting, and copies nothing else from the app.
+microphones, recent mute changes, and any short control label that mentions muting. It copies nothing else
+from the app.
 
 ## Tests
 

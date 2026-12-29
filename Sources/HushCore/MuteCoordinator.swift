@@ -23,12 +23,18 @@ public final class MuteCoordinator {
         didSet { if status != oldValue { onChange?(status) } }
     }
     public var onChange: ((HushStatus) -> Void)?
+    /// Explains each change, for diagnostics.
+    public var onEvent: ((String) -> Void)?
 
     private let mic: any MicrophoneControlling
     private let controllers: [any CallControlling]
     private var micMuted = false
     /// Apps that Hush muted. Only these are unmuted again when several calls are open.
     private var silenced: Set<CallApp> = []
+    /// Apps that have shown "muted" since the last change. Only these can report an unmute.
+    private var seenMuted: Set<CallApp> = []
+    /// Apps that showed "not muted" once since then. A second reading in a row confirms it.
+    private var maybeUnmuted: Set<CallApp> = []
     private var requested: Bool?
     private var isApplying = false
     private var generation = 0
@@ -50,6 +56,8 @@ public final class MuteCoordinator {
         while let target = requested {
             generation += 1
             if target { await applyMute() } else { await applyUnmute() }
+            maybeUnmuted = []
+            seenMuted = Set(status.calls.filter { $0.value.mute == .muted }.keys)
             if requested == target { requested = nil }
         }
         isApplying = false
@@ -69,12 +77,12 @@ public final class MuteCoordinator {
         let previous = status.calls
         micMuted = micStatus.isMuted
 
+        for name in micStatus.remuted { onEvent?("something unmuted \(name); muted it again") }
+
         if micMuted {
-            let unmutedInApp = controllers.contains { controller in
-                previous[controller.app]?.mute == .muted && calls[controller.app]?.mute == .live
-            }
-            if unmutedInApp {
+            if let app = appUnmutedByUser(in: calls) {
                 // The user clicked unmute in the call, so the mic has to follow.
+                onEvent?("unmuted, because \(app.displayName) was unmuted")
                 let result = await mic.unmute()
                 guard !isApplying, generation == started else { return }
                 micMuted = false
@@ -86,11 +94,33 @@ public final class MuteCoordinator {
                 call.inCall && call.mute == .live && previous[app]?.inCall != true
             }
             if joinedLive {
+                onEvent?("joined a call while muted")
                 await set(muted: true)
                 return
             }
         }
         publish(calls: calls, micProblems: micStatus.problems, outcomes: status.outcomes)
+    }
+
+    private func appUnmutedByUser(in calls: [CallApp: CallSnapshot]) -> CallApp? {
+        for app in controllers.map(\.app) {
+            guard let call = calls[app], call.inCall else {
+                seenMuted.remove(app)
+                maybeUnmuted.remove(app)
+                continue
+            }
+            switch call.mute {
+            case .muted:
+                seenMuted.insert(app)
+                maybeUnmuted.remove(app)
+            case .live where seenMuted.contains(app):
+                // One odd reading, such as while a window redraws, must not open the mic.
+                if !maybeUnmuted.insert(app).inserted { return app }
+            case .live, .unknown:
+                maybeUnmuted.remove(app)
+            }
+        }
+        return nil
     }
 
     /// Gives the mic back before quitting. Call apps keep their own mute state.
@@ -112,6 +142,7 @@ public final class MuteCoordinator {
             if outcome == .confirmed || outcome == .unconfirmed { silenced.insert(controller.app) }
         }
         publish(calls: await snapshots(), micProblems: micStatus.problems, outcomes: outcomes)
+        report("muted", outcomes)
     }
 
     private func applyUnmute() async {
@@ -129,6 +160,14 @@ public final class MuteCoordinator {
         micMuted = false
         silenced = []
         publish(calls: await snapshots(), micProblems: micStatus.problems, outcomes: outcomes)
+        report("unmuted", outcomes)
+    }
+
+    private func report(_ change: String, _ outcomes: [CallApp: MuteOutcome]) {
+        let details = controllers.compactMap { controller in
+            outcomes[controller.app].map { "\(controller.app.displayName) \($0)" }
+        }
+        onEvent?(([change + " by Hush"] + details).joined(separator: ", "))
     }
 
     private func snapshots() async -> [CallApp: CallSnapshot] {

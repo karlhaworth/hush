@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recordingChanged: { [weak self] in self?.recordingChanged($0) })
     private lazy var permissionWindow = PermissionWindow()
     private var statusMenu: StatusMenu?
+    private var history: [String] = []
     private var refreshLoop: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             requestAccess: { [weak self] in self?.requestAccess(to: $0) })
         statusMenu = menu
         coordinator.onChange = { [weak menu] in menu?.show($0) }
+        coordinator.onEvent = { [weak self] in self?.record($0) }
         menu.shortcutWorks = hotKey.register(Preferences.shortcut)
 
         watchForCallApps()
@@ -111,6 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await coordinator.refresh() }
     }
 
+    /// Kept in memory only, and only shared through Copy Diagnostics.
+    private func record(_ event: String) {
+        history.append("\(Date().formatted(date: .omitted, time: .standard)) \(event)")
+        history = history.suffix(40)
+    }
+
     private func requestAccess(to app: CallApp) {
         if AccessibilityAccess.needsManualGrant {
             permissionWindow.show(for: app)
@@ -132,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lines += ["", "\(app.displayName): recording \(use.recording), playing \(use.playing)"]
                 lines += await interfaces[app]!.diagnose().map { "  " + $0 }
             }
+            lines += ["", "Recent changes:"] + history.map { "  " + $0 }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
         }
